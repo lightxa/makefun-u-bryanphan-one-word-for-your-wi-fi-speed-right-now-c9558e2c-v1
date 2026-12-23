@@ -1,46 +1,61 @@
 #!/usr/bin/env python3
-"""One word for your Wi-Fi speed right now, plus a punchy note.
-
-Deterministic, standard library only. Validates the brief limits:
-total entry 1 to 180 characters, note at most eight words and
-at most 100 characters.
-"""
+"""Deterministic one-word Wi-Fi speed entry writer."""
 
 from pathlib import Path
 
-WORD = "Archaeological"
-NOTE = "downloads come with carbon dating included."
-ENTRY = f"{WORD}: {NOTE}"
+ENTRY = "Archaeological: downloads come with carbon dating included."
+MAX_TOTAL_CHARS = 180
+MAX_NOTE_WORDS = 8
+MAX_NOTE_CHARS = 100
 
 
-def validate(entry: str, note: str) -> None:
-    if not 1 <= len(entry) <= 180:
-        raise ValueError(f"entry length {len(entry)} outside 1..180")
-    if len(note) > 100:
-        raise ValueError(f"note length {len(note)} exceeds 100")
-    if len(note.split()) > 8:
-        raise ValueError(f"note has {len(note.split())} words, max 8")
-    if len(WORD.split()) != 1:
-        raise ValueError("lead must be exactly one word")
+def validate(entry: str) -> tuple[str, str]:
+    if len(entry) > MAX_TOTAL_CHARS:
+        raise ValueError(f"entry too long: {len(entry)} > {MAX_TOTAL_CHARS}")
+    if ":" not in entry:
+        raise ValueError("entry must contain ':' separating word and note")
+    word, note = entry.split(":", 1)
+    word = word.strip()
+    note = note.strip()
+    if not word or len(word.split()) != 1:
+        raise ValueError("word part must be exactly one word")
+    if not word.isalpha():
+        raise ValueError("word part must contain letters only")
+    if not note:
+        raise ValueError("note part must not be empty")
+    if len(note.split()) > MAX_NOTE_WORDS:
+        raise ValueError(f"note has too many words: {len(note.split())} > {MAX_NOTE_WORDS}")
+    if len(note) > MAX_NOTE_CHARS:
+        raise ValueError(f"note too long: {len(note)} > {MAX_NOTE_CHARS}")
+    return word, note
+
+
+def write_outputs(entry: str) -> list[Path]:
+    written: list[Path] = []
+    local = Path("output/entry.txt")
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_text(entry + "\n", encoding="utf-8")
+    written.append(local)
+    absolute = Path("/output/entry.txt")
+    try:
+        absolute.parent.mkdir(parents=True, exist_ok=True)
+        absolute.write_text(entry + "\n", encoding="utf-8")
+        written.append(absolute)
+    except OSError:
+        pass
+    return written
 
 
 def main() -> None:
-    validate(ENTRY, NOTE)
-    targets = [Path("output/entry.txt"), Path("/output/entry.txt")]
-    written = []
-    for target in targets:
-        try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(ENTRY, encoding="utf-8")
-            written.append(str(target))
-        except OSError:
-            continue
-    if not written:
-        raise SystemExit("could not write entry.txt anywhere")
+    word, note = validate(ENTRY)
+    written = write_outputs(ENTRY)
     print(ENTRY)
-    print(f"characters: {len(ENTRY)}")
-    print(f"note words: {len(NOTE.split())}")
-    print(f"written: {', '.join(written)}")
+    print(
+        f"word={word} note_words={len(note.split())} "
+        f"note_chars={len(note)} total_chars={len(ENTRY)}"
+    )
+    for path in written:
+        print(f"wrote {path}")
 
 
 if __name__ == "__main__":
